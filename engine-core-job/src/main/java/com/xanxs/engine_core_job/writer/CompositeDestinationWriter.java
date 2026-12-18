@@ -60,7 +60,19 @@ public class CompositeDestinationWriter implements ItemWriter<ProcessedRecord> {
                             "Error fatal en escritura a destino: " +
                                     destination.getName(), e);
                 }
-                // CONTINUE — loguea y sigue con el siguiente destino
+                for (ProcessedRecord record : records) {
+                    if (!record.isHasError()) {
+                        errorHandler.register(
+                                executionId,
+                                record.getLineNumber(),
+                                record.getRawLine(),
+                                "Error escribiendo en destino '" + destination.getName() + "': "
+                                        + e.getMessage(),
+                                e.toString()
+                        );
+                    }
+                }
+                // CONTINUE — registra el error por línea y continúa con el siguiente destino.
             }
         }
     }

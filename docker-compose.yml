@@ -1,20 +1,18 @@
-version: '3.8'
-
 services:
-
   postgres:
     image: postgres:15-alpine
     container_name: batch-engine-postgres
     environment:
       POSTGRES_DB: batch_engine
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASS:-postgres}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -23,7 +21,7 @@ services:
     image: mongo:7-jammy
     container_name: batch-engine-mongo
     ports:
-      - "27017:27017"
+      - "${MONGODB_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
     healthcheck:
@@ -31,6 +29,66 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  config-api:
+    build:
+      context: ./config-api
+    container_name: batch-engine-config-api
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/batch_engine
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASS: ${DB_PASS:-postgres}
+    ports:
+      - "${CONFIG_API_PORT:-8081}:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  engine-core-job:
+    build:
+      context: ./engine-core-job
+    container_name: batch-engine-core
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/batch_engine
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASS: ${DB_PASS:-postgres}
+      MONGO_URI: mongodb://mongodb:27017/batch_engine
+    ports:
+      - "${ENGINE_CORE_PORT:-8083}:8083"
+    volumes:
+      - "${BATCH_INPUT_DIR:-./samples}:/data:ro"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+
+  engine-core-api:
+    build:
+      context: ./engine-core-api
+    container_name: batch-engine-job-api
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/batch_engine
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASS: ${DB_PASS:-postgres}
+      CORE_URL: http://engine-core-job:8083
+    ports:
+      - "${ENGINE_API_PORT:-8082}:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      engine-core-job:
+        condition: service_started
+
+  spring-batch-ui:
+    build:
+      context: ./spring-batch-ui
+    container_name: batch-engine-ui
+    ports:
+      - "${UI_PORT:-4200}:80"
+    depends_on:
+      - config-api
+      - engine-core-api
 
 volumes:
   postgres-data:

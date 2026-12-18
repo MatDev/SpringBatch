@@ -5,7 +5,8 @@ import { ApiService } from './api.service';
 import { API } from '../constants/api.constant';
 import {
   Destination,
-  DestinationRequest
+  DestinationRequest,
+  DestinationMappingRequest
 } from '../models/destination.model';
 
 @Injectable({
@@ -60,6 +61,27 @@ export class DestinationService {
       `${this.baseEndpoint}/${templateId}/destinations/${destinationId}`
     );
 
+  }
+
+  addMapping(
+    templateId: number,
+    destinationId: number,
+    request: DestinationMappingRequest
+  ): Observable<Destination> {
+    return this.api.post<Destination>(
+      `${this.baseEndpoint}/${templateId}/destinations/${destinationId}/mappings`,
+      request
+    );
+  }
+
+  removeMapping(
+    templateId: number,
+    destinationId: number,
+    mappingId: number
+  ): Observable<Destination> {
+    return this.api.delete<Destination>(
+      `${this.baseEndpoint}/${templateId}/destinations/${destinationId}/mappings/${mappingId}`
+    );
   }
 
 }

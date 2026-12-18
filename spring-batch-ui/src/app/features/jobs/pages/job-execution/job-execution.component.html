@@ -30,16 +30,11 @@
         <div class="form-grid">
 
           <mat-form-field appearance="outline">
-            <mat-label>Nombre del job</mat-label>
+            <mat-label>Job</mat-label>
             <input
               matInput
-              formControlName="jobName"
-              placeholder="importJob">
-            @if (form.controls.jobName.hasError('required')) {
-              <mat-error>
-                El nombre del job es obligatorio.
-              </mat-error>
-            }
+              value="genericFileJob"
+              readonly>
           </mat-form-field>
 
           <mat-form-field appearance="outline">

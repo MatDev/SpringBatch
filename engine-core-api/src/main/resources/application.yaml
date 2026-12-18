@@ -10,7 +10,7 @@ spring:
           allowed-methods: "*"
           allowed-headers: "*"
   datasource:
-    url: jdbc:postgresql://localhost:5432/batch_engine
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/batch_engine}
     username: ${DB_USER:postgres}
     password: ${DB_PASS:postgres}
     driver-class-name: org.postgresql.Driver

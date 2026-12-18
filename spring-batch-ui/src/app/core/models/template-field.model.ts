@@ -44,6 +44,18 @@ export interface FieldTransformation {
 
   transformerName: string;
 
+  parameters: Record<string, string> | null;
+
+  orderIndex?: number;
+
+}
+
+export interface FieldTransformationRequest {
+
+  transformerName: string;
+
+  parameters?: Record<string, string>;
+
   orderIndex?: number;
 
 }

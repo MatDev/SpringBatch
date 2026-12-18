@@ -51,15 +51,35 @@ public class DynamicJdbcWriter implements DestinationWriter {
 
     private String buildInsertSql(DestinationConfig destination) {
         Map<String, String> mappings = destination.getMappings();
-        // mappings: fieldName → targetColumn
+        if (mappings == null || mappings.isEmpty()) {
+            throw new IllegalArgumentException("El destino PostgreSQL requiere mappings");
+        }
 
-        String columns = String.join(", ", mappings.values());
+        String columns = mappings.values().stream()
+                .map(this::quoteIdentifier)
+                .collect(Collectors.joining(", "));
         String params = mappings.values().stream()
                 .map(col -> ":" + col)
                 .collect(Collectors.joining(", "));
 
         return String.format("INSERT INTO %s (%s) VALUES (%s)",
-                destination.getTargetTable(), columns, params);
+                quoteQualifiedIdentifier(destination.getTargetTable()), columns, params);
+    }
+
+    private String quoteQualifiedIdentifier(String identifier) {
+        if (identifier == null || identifier.isBlank()) {
+            throw new IllegalArgumentException("La tabla destino es obligatoria");
+        }
+        return Arrays.stream(identifier.split("\\.", -1))
+                .map(this::quoteIdentifier)
+                .collect(Collectors.joining("."));
+    }
+
+    private String quoteIdentifier(String identifier) {
+        if (identifier == null || !identifier.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new IllegalArgumentException("Identificador SQL inválido: " + identifier);
+        }
+        return "\"" + identifier + "\"";
     }
 
     private MapSqlParameterSource buildParams(ProcessedRecord record,

@@ -147,6 +147,12 @@
                   (click)="deleteDestination(destination.id)">
                   <mat-icon>delete</mat-icon>
                 </button>
+                <button
+                  mat-icon-button
+                  matTooltip="Configurar mappings"
+                  (click)="manageMappings(destination)">
+                  <mat-icon>compare_arrows</mat-icon>
+                </button>
               </td>
             </ng-container>
 
@@ -163,6 +169,45 @@
             </tr>
 
           </table>
+
+          @if (selectedDestination) {
+            <section class="mapping-panel">
+              <h3>Mappings: {{ selectedDestination.name }}</h3>
+              @if (selectedDestination.mappings.length) {
+                <ul>
+                  @for (mapping of selectedDestination.mappings; track mapping.id) {
+                    <li>
+                      <span>{{ mapping.fieldName }} → {{ mapping.targetColumn }}</span>
+                      <button mat-icon-button matTooltip="Eliminar mapping"
+                              (click)="removeMapping(mapping.id)">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p>No hay mappings configurados.</p>
+              }
+              <div class="mapping-form">
+                <mat-form-field appearance="outline">
+                  <mat-label>Campo origen</mat-label>
+                  <select matNativeControl [(ngModel)]="selectedFieldName">
+                    @for (field of fields; track field.id) {
+                      <option [value]="field.name">{{ field.name }}</option>
+                    }
+                  </select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Columna/atributo destino</mat-label>
+                  <input matInput [(ngModel)]="targetColumn">
+                </mat-form-field>
+                <button mat-flat-button color="primary" (click)="addMapping()"
+                        [disabled]="fields.length === 0">
+                  Agregar mapping
+                </button>
+              </div>
+            </section>
+          }
 
 
           @if (destinations.length === 0) {

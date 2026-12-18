@@ -8,6 +8,8 @@ import org.springframework.batch.core.repository.support.JobRepositoryFactoryBea
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 
 @Configuration
 @EnableBatchProcessing
@@ -19,6 +21,11 @@ public class BatchConfig {
     public JobRepository jobRepository(DataSource dataSource,
                                        PlatformTransactionManager transactionManager)
             throws Exception {
+        ResourceDatabasePopulator batchSchema = new ResourceDatabasePopulator(
+                new ClassPathResource("org/springframework/batch/core/schema-postgresql.sql"));
+        batchSchema.setContinueOnError(true);
+        batchSchema.execute(dataSource);
+
         JobRepositoryFactoryBean factory = new JobRepositoryFactoryBean();
         factory.setDataSource(dataSource);
         factory.setTransactionManager(transactionManager);

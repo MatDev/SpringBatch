@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import {
   FormBuilder,
   ReactiveFormsModule,
@@ -24,7 +24,7 @@ import { TemplateService } from '../../../../core/services/template.service';
   templateUrl: './job-execution.component.html',
   styleUrl: './job-execution.component.scss'
 })
-export class JobExecutionComponent implements OnInit {
+export class JobExecutionComponent implements OnInit, OnDestroy {
 
   private readonly fb = inject(FormBuilder);
 
@@ -41,6 +41,10 @@ export class JobExecutionComponent implements OnInit {
   saving = false;
 
   errorMessage = '';
+
+  private pollingHandle: ReturnType<typeof setInterval> | null = null;
+
+  private polling = false;
 
   selectedStatus:
     | JobExecutionStatus
@@ -69,13 +73,6 @@ export class JobExecutionComponent implements OnInit {
 
   readonly form = this.fb.group({
 
-    jobName: [
-      '',
-      [
-        Validators.required
-      ]
-    ],
-
     templateId: [
       0,
       [
@@ -101,6 +98,14 @@ export class JobExecutionComponent implements OnInit {
 
     this.loadTemplates();
     this.loadJobs();
+    this.pollingHandle = setInterval(() => this.refreshRunningJobs(), 5000);
+
+  }
+
+  ngOnDestroy(): void {
+    if (this.pollingHandle !== null) {
+      clearInterval(this.pollingHandle);
+    }
 
   }
 
@@ -123,8 +128,8 @@ export class JobExecutionComponent implements OnInit {
     this.errorMessage = '';
 
     this.jobService
-      .execute({
-        jobName: rawValue.jobName ?? '',
+        .execute({
+        jobName: 'genericFileJob',
         templateId,
         filePath: rawValue.filePath ?? '',
         requestedBy: rawValue.requestedBy || null
@@ -179,7 +184,7 @@ export class JobExecutionComponent implements OnInit {
   private loadTemplates(): void {
 
     this.templateService
-      .getAll()
+      .getAll(true)
       .subscribe({
         next: (templates) => {
           this.templates = templates;
@@ -230,6 +235,28 @@ export class JobExecutionComponent implements OnInit {
         }
       });
 
+  }
+
+  private refreshRunningJobs(): void {
+    const activeJobs = this.jobs.filter(job =>
+      job.status === JobExecutionStatus.PENDING || job.status === JobExecutionStatus.RUNNING
+    );
+    if (this.polling || this.loading || activeJobs.length === 0) return;
+
+    this.polling = true;
+    let remaining = activeJobs.length;
+    const completeRefresh = () => {
+      remaining--;
+      if (remaining === 0) {
+        this.polling = false;
+        this.loadJobs();
+      }
+    };
+
+    activeJobs.forEach(job => this.jobService.refreshStatus(job.id).subscribe({
+      next: completeRefresh,
+      error: () => completeRefresh()
+    }));
   }
 
 }

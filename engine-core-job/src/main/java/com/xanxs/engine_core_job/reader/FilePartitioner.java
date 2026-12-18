@@ -6,8 +6,10 @@ import org.springframework.batch.core.partition.support.Partitioner;
 import org.springframework.batch.item.ExecutionContext;
 
 import java.io.BufferedReader;
-import java.io.FileReader;
+import java.io.InputStreamReader;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -15,11 +17,11 @@ import java.util.Map;
 public class FilePartitioner implements Partitioner {
 
     private final String filePath;
-    private final boolean skipEmptyLines;
+    private final String encoding;
 
-    public FilePartitioner(String filePath, boolean skipEmptyLines) {
+    public FilePartitioner(String filePath, String encoding) {
         this.filePath = filePath;
-        this.skipEmptyLines = skipEmptyLines;
+        this.encoding = encoding;
     }
 
     @Override
@@ -31,17 +33,21 @@ public class FilePartitioner implements Partitioner {
 
         Map<String, ExecutionContext> partitions = new HashMap<>();
 
-        long linesPerPartition = totalLines / gridSize;
-        long remainder = totalLines % gridSize;
+        if (gridSize < 1) {
+            throw new IllegalArgumentException("gridSize debe ser mayor que cero");
+        }
+
+        int partitionCount = totalLines == 0
+                ? 1
+                : (int) Math.min(gridSize, totalLines);
+        long linesPerPartition = totalLines / partitionCount;
+        long remainder = totalLines % partitionCount;
 
         long startLine = 1;
 
-        for (int i = 0; i < gridSize; i++) {
-            // La última partición absorbe el remanente
-            long endLine = startLine + linesPerPartition - 1;
-            if (i == gridSize - 1) {
-                endLine += remainder;
-            }
+        for (int i = 0; i < partitionCount; i++) {
+            long partitionSize = linesPerPartition + (i < remainder ? 1 : 0);
+            long endLine = startLine + partitionSize - 1;
 
             ExecutionContext context = new ExecutionContext();
             context.putString("filePath", filePath);
@@ -61,11 +67,10 @@ public class FilePartitioner implements Partitioner {
 
     private long countLines() {
         long count = 0;
-        try (BufferedReader reader = new BufferedReader(
-                new FileReader(filePath))) {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new FileInputStream(filePath), Charset.forName(encoding)))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                if (skipEmptyLines && line.isBlank()) continue;
                 count++;
             }
         } catch (IOException e) {

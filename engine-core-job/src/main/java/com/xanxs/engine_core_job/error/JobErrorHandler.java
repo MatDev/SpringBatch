@@ -44,4 +44,9 @@ public class JobErrorHandler {
 
         log.debug("Error registrado - línea {}: {}", lineNumber, errorDescription);
     }
+
+    @Transactional(readOnly = true)
+    public long countForExecution(String executionId) {
+        return errorRepository.countForExecution(executionId);
+    }
 }

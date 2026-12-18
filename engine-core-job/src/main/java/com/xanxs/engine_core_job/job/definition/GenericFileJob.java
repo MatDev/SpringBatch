@@ -9,7 +9,8 @@ import com.xanxs.engine_core_job.processor.FieldExtractor;
 import com.xanxs.engine_core_job.processor.validator.RecordProcessor;
 import com.xanxs.engine_core_job.processor.validator.RecordValidator;
 import com.xanxs.engine_core_job.reader.FilePartitioner;
-import com.xanxs.engine_core_job.reader.RangedFlatFileItemReader;
+import com.xanxs.engine_core_job.reader.FileLine;
+import com.xanxs.engine_core_job.reader.PartitionedFileItemReader;
 import com.xanxs.engine_core_job.template.TemplateLoader;
 import com.xanxs.engine_core_job.tracker.ExecutionTracker;
 import com.xanxs.engine_core_job.writer.CompositeDestinationWriter;
@@ -25,6 +26,9 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+
+import org.springframework.batch.core.StepExecution;
+import java.util.Collection;
 
 @Slf4j
 @Component
@@ -84,16 +88,15 @@ public class GenericFileJob implements BatchJobDefinition {
     private Step buildWorkerStep(JobRunRequest request,
                                  TemplateConfig template,
                                  String executionId) {
-        return new StepBuilder("workerStep-" + executionId, jobRepository)
-                .<String, ProcessedRecord>chunk(CHUNK_SIZE, transactionManager)
-                .reader(buildReader(request.getFilePath(), 1, Long.MAX_VALUE, template))
-                .processor(new RecordProcessor(template, fieldExtractor, validator, 0))
+        StepBuilder stepBuilder = new StepBuilder("workerStep-" + executionId, jobRepository);
+        var chunkStep = stepBuilder
+                .<FileLine, ProcessedRecord>chunk(CHUNK_SIZE, transactionManager)
+                .reader(new PartitionedFileItemReader(request.getFilePath(), template))
+                .processor(new RecordProcessor(
+                        template, fieldExtractor, validator, errorHandler, executionId))
                 .writer(new CompositeDestinationWriter(
-                        template, writerRegistry, errorHandler, executionId))
-                .faultTolerant()
-                .skipLimit(Integer.MAX_VALUE)
-                .skip(Exception.class)
-                .build();
+                        template, writerRegistry, errorHandler, executionId));
+        return chunkStep.build();
     }
 
     private Step buildMasterStep(JobRunRequest request,
@@ -101,7 +104,7 @@ public class GenericFileJob implements BatchJobDefinition {
                                  Step workerStep) {
         FilePartitioner partitioner = new FilePartitioner(
                 request.getFilePath(),
-                Boolean.TRUE.equals(template.getSkipEmptyLines())
+                template.getEncoding()
         );
 
         TaskExecutorPartitionHandler partitionHandler =
@@ -116,25 +119,13 @@ public class GenericFileJob implements BatchJobDefinition {
                 .build();
     }
 
-    private RangedFlatFileItemReader buildReader(String filePath,
-                                                 long startLine,
-                                                 long endLine,
-                                                 TemplateConfig template) {
-        return new RangedFlatFileItemReader(filePath, startLine, endLine, template);
-    }
-
     private org.springframework.batch.core.JobExecutionListener buildJobListener(
             String executionId) {
         return new org.springframework.batch.core.JobExecutionListener() {
             @Override
             public void afterJob(org.springframework.batch.core.JobExecution jobExecution) {
-                int total = (int) jobExecution.getStepExecutions().stream()
-                        .mapToLong(s -> s.getReadCount())
-                        .sum();
-                int errors = (int) jobExecution.getStepExecutions().stream()
-                        .mapToLong(s -> s.getSkipCount())
-                        .sum();
-                int success = total - errors;
+                int errors = Math.toIntExact(errorHandler.countForExecution(executionId));
+                JobCounters counters = calculateCounters(jobExecution.getStepExecutions(), errors);
 
                 if (jobExecution.getStatus().isUnsuccessful()) {
                     tracker.markFailed(executionId,
@@ -144,9 +135,31 @@ public class GenericFileJob implements BatchJobDefinition {
                                     .map(Throwable::getMessage)
                                     .orElse("Error desconocido"));
                 } else {
-                    tracker.markCompleted(executionId, total, success, errors);
+                    tracker.markCompleted(executionId,
+                            counters.totalRecords(),
+                            counters.successRecords(),
+                            counters.errorRecords());
                 }
             }
         };
     }
+
+    static JobCounters calculateCounters(Collection<StepExecution> stepExecutions,
+                                        int errorRecords) {
+        int total = Math.toIntExact(stepExecutions.stream()
+                .filter(step -> step.getStepName().startsWith("workerStep"))
+                .mapToLong(StepExecution::getReadCount)
+                .sum());
+
+        return calculateCounters(total, errorRecords);
+    }
+
+    static JobCounters calculateCounters(int totalRecords, int errorRecords) {
+        int total = Math.max(0, totalRecords);
+        int normalizedErrors = Math.max(0, Math.min(errorRecords, total));
+        int success = Math.max(0, total - normalizedErrors);
+        return new JobCounters(total, success, normalizedErrors);
+    }
+
+    record JobCounters(int totalRecords, int successRecords, int errorRecords) {}
 }

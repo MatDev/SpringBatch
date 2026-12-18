@@ -60,7 +60,7 @@ export enum FileType {
 
   DELIMITED = 'DELIMITED',
 
-  FIXED_WIDTH = 'FIXED_WIDTH'
+  FIXED = 'FIXED'
 
 }
 

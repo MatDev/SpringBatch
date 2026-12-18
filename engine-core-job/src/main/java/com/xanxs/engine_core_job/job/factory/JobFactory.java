@@ -8,19 +8,30 @@ import org.springframework.batch.core.Job;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobLauncher;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class JobFactory {
 
     private final BatchJobRegistry jobRegistry;
     private final JobLauncher jobLauncher;
     private final ExecutionTracker tracker;
+    private final TaskExecutor jobTaskExecutor;
+
+    public JobFactory(BatchJobRegistry jobRegistry,
+                      JobLauncher jobLauncher,
+                      ExecutionTracker tracker,
+                      @Qualifier("jobTaskExecutor") TaskExecutor jobTaskExecutor) {
+        this.jobRegistry = jobRegistry;
+        this.jobLauncher = jobLauncher;
+        this.tracker = tracker;
+        this.jobTaskExecutor = jobTaskExecutor;
+    }
 
     // Lanza el job de forma asíncrona y retorna el executionId inmediatamente
     public String launch(JobRunRequest request) {
@@ -42,8 +53,12 @@ public class JobFactory {
                 request.getFilePath()
         );
 
-        // Lanzar de forma asíncrona
-        launchAsync(request, executionId);
+        try {
+            jobTaskExecutor.execute(() -> launchNow(request, executionId));
+        } catch (RuntimeException ex) {
+            tracker.markFailed(executionId, ex.getMessage());
+            throw ex;
+        }
 
         log.info("Job '{}' lanzado con executionId: {}",
                 request.getJobName(), executionId);
@@ -51,8 +66,7 @@ public class JobFactory {
         return executionId;
     }
 
-    @Async("jobTaskExecutor")
-    protected void launchAsync(JobRunRequest request, String executionId) {
+    private void launchNow(JobRunRequest request, String executionId) {
         try {
             // Construir el Job
             Job job = jobRegistry.get(request.getJobName())

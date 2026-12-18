@@ -160,6 +160,12 @@
                   (click)="deleteField(field.id)">
                   <mat-icon>delete</mat-icon>
                 </button>
+                <button
+                  mat-icon-button
+                  matTooltip="Configurar transformaciones"
+                  (click)="selectFieldForTransformations(field)">
+                  <mat-icon>tune</mat-icon>
+                </button>
               </td>
             </ng-container>
 
@@ -176,6 +182,51 @@
             </tr>
 
           </table>
+
+          @if (selectedField) {
+            <section class="transformation-panel">
+              <h3>Transformaciones: {{ selectedField.name }}</h3>
+              @if (selectedField.transformations.length) {
+                <ol>
+                  @for (transformation of selectedField.transformations; track transformation.id; let i = $index) {
+                    <li>
+                      <span>{{ transformation.transformerName }} — orden {{ transformation.orderIndex ?? i }}</span>
+                      <button mat-icon-button matTooltip="Subir" [disabled]="i === 0"
+                              (click)="moveTransformation(selectedField, i, -1)">
+                        <mat-icon>arrow_upward</mat-icon>
+                      </button>
+                      <button mat-icon-button matTooltip="Bajar"
+                              [disabled]="i === selectedField.transformations.length - 1"
+                              (click)="moveTransformation(selectedField, i, 1)">
+                        <mat-icon>arrow_downward</mat-icon>
+                      </button>
+                      <button mat-icon-button matTooltip="Eliminar"
+                              (click)="removeTransformation(selectedField.id, transformation.id)">
+                        <mat-icon>delete</mat-icon>
+                      </button>
+                    </li>
+                  }
+                </ol>
+              } @else {
+                <p>Este campo todavía no tiene transformaciones.</p>
+              }
+              <div class="transformation-form">
+                <mat-form-field appearance="outline">
+                  <mat-label>Transformación</mat-label>
+                  <select matNativeControl [(ngModel)]="transformerName">
+                    @for (name of transformerNames; track name) {
+                      <option [value]="name">{{ name }}</option>
+                    }
+                  </select>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Parámetros (JSON opcional)</mat-label>
+                  <input matInput [(ngModel)]="parametersJson" placeholder='{"target":"x","replacement":"y"}'>
+                </mat-form-field>
+                <button mat-flat-button color="primary" (click)="addTransformation()">Agregar</button>
+              </div>
+            </section>
+          }
 
 
           @if (fields.length === 0) {
