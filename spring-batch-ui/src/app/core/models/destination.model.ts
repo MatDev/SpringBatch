@@ -54,9 +54,17 @@ export interface DestinationMapping {
 
   targetColumn: string;
 
-  transformExpression: string | null;
-
   orderIndex: number | null;
+
+}
+
+export interface DestinationMappingRequest {
+
+  fieldName: string;
+
+  targetColumn: string;
+
+  orderIndex?: number;
 
 }
 

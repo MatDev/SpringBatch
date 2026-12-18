@@ -78,3 +78,28 @@ table {
   background: #ffebee;
   color: #b71c1c;
 }
+
+.transformation-panel {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+}
+
+.transformation-panel li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.transformation-panel li span {
+  flex: 1;
+}
+
+.transformation-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}

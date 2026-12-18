@@ -2,7 +2,9 @@ package com.xanxs.engine_core_job.processor.validator;
 
 import com.xanxs.engine_core_job.domain.model.ProcessedRecord;
 import com.xanxs.engine_core_job.domain.model.TemplateConfig;
+import com.xanxs.engine_core_job.error.JobErrorHandler;
 import com.xanxs.engine_core_job.processor.FieldExtractor;
+import com.xanxs.engine_core_job.reader.FileLine;
 import com.xanxs.engine_core_job.reader.TemplateAwareReader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.item.ItemProcessor;
@@ -10,30 +12,32 @@ import org.springframework.batch.item.ItemProcessor;
 import java.util.Map;
 
 @Slf4j
-public class RecordProcessor implements ItemProcessor<String, ProcessedRecord> {
+public class RecordProcessor implements ItemProcessor<FileLine, ProcessedRecord> {
 
     private final TemplateConfig template;
     private final FieldExtractor fieldExtractor;
     private final RecordValidator validator;
+    private final JobErrorHandler errorHandler;
+    private final String executionId;
     private final TemplateAwareReader reader;
-
-    // Contador de línea dentro del worker
-    private int lineNumber = 0;
 
     public RecordProcessor(TemplateConfig template,
                            FieldExtractor fieldExtractor,
                            RecordValidator validator,
-                           int startLine) {
+                           JobErrorHandler errorHandler,
+                           String executionId) {
         this.template = template;
         this.fieldExtractor = fieldExtractor;
         this.validator = validator;
+        this.errorHandler = errorHandler;
+        this.executionId = executionId;
         this.reader = new TemplateAwareReader(template);
-        this.lineNumber = startLine;
     }
 
     @Override
-    public ProcessedRecord process(String line) {
-        lineNumber++;
+    public ProcessedRecord process(FileLine fileLine) {
+        String line = fileLine.content();
+        long lineNumber = fileLine.lineNumber();
 
         try {
             // 1. Extraer y transformar campos
@@ -42,7 +46,7 @@ public class RecordProcessor implements ItemProcessor<String, ProcessedRecord> {
 
             // 2. Construir record
             ProcessedRecord record = ProcessedRecord.builder()
-                    .lineNumber(lineNumber)
+                    .lineNumber(Math.toIntExact(lineNumber))
                     .rawLine(line)
                     .fields(fields)
                     .hasError(false)
@@ -58,6 +62,12 @@ public class RecordProcessor implements ItemProcessor<String, ProcessedRecord> {
 
             // Si onError = STOP relanzamos la excepción
             if ("STOP".equals(template.getOnError())) {
+                errorHandler.register(
+                        executionId,
+                        Math.toIntExact(lineNumber),
+                        line,
+                        ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage(),
+                        getStackTrace(ex));
                 throw new RuntimeException(
                         String.format("Error fatal en línea %d: %s",
                                 lineNumber, ex.getMessage()), ex);
@@ -65,7 +75,7 @@ public class RecordProcessor implements ItemProcessor<String, ProcessedRecord> {
 
             // Si onError = CONTINUE retornamos el record con error
             return ProcessedRecord.builder()
-                    .lineNumber(lineNumber)
+                    .lineNumber(Math.toIntExact(lineNumber))
                     .rawLine(line)
                     .fields(Map.of())
                     .hasError(true)

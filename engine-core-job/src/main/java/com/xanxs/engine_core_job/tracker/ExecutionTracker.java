@@ -45,11 +45,19 @@ public class ExecutionTracker {
                               int successRecords,
                               int errorRecords) {
         executionRepository.findById(executionId).ifPresent(execution -> {
+            int normalizedTotal = Math.max(0, totalRecords);
+            int normalizedSuccess = Math.max(0, Math.min(successRecords, normalizedTotal));
+            int normalizedErrors = Math.max(0, Math.min(errorRecords,
+                    normalizedTotal - normalizedSuccess));
+            if (normalizedSuccess + normalizedErrors != normalizedTotal) {
+                normalizedErrors = normalizedTotal - normalizedSuccess;
+            }
+
             execution.setStatus("COMPLETED");
             execution.setFinishedAt(LocalDateTime.now());
-            execution.setTotalRecords(totalRecords);
-            execution.setSuccessRecords(successRecords);
-            execution.setErrorRecords(errorRecords);
+            execution.setTotalRecords(normalizedTotal);
+            execution.setSuccessRecords(normalizedSuccess);
+            execution.setErrorRecords(normalizedErrors);
             executionRepository.save(execution);
             log.info("Ejecución {} completada — total: {}, ok: {}, errores: {}",
                     executionId, totalRecords, successRecords, errorRecords);

@@ -38,6 +38,10 @@ public class RangedFlatFileItemReader implements ItemStreamReader<String> {
     @Override
     public void open(ExecutionContext executionContext) throws ItemStreamException {
         try {
+            long savedLine = executionContext.getLong("currentLine", startLine - 1);
+            long resumeLine = savedLine >= startLine - 1 && savedLine <= endLine
+                    ? savedLine
+                    : startLine - 1;
             reader = new BufferedReader(
                     new InputStreamReader(
                             new FileInputStream(filePath),
@@ -45,8 +49,8 @@ public class RangedFlatFileItemReader implements ItemStreamReader<String> {
                     )
             );
 
-            // Saltar hasta la línea de inicio de esta partición
-            skipToStartLine();
+            // Saltar el progreso guardado o hasta el inicio de la partición.
+            skipToLine(resumeLine);
 
             log.debug("Reader abierto en partición líneas {} → {}",
                     startLine, endLine);
@@ -83,6 +87,10 @@ public class RangedFlatFileItemReader implements ItemStreamReader<String> {
         return null; // fin del archivo
     }
 
+    public long getCurrentLineNumber() {
+        return currentLine;
+    }
+
     @Override
     public void update(ExecutionContext executionContext) {
         // Guardar progreso para restart en caso de fallo
@@ -102,14 +110,13 @@ public class RangedFlatFileItemReader implements ItemStreamReader<String> {
         }
     }
 
-    private void skipToStartLine() throws Exception {
+    private void skipToLine(long targetLine) throws Exception {
         currentLine = 0;
-        // Saltar líneas anteriores al rango de esta partición
-        while (currentLine < startLine - 1) {
+        while (currentLine < targetLine) {
             String skipped = reader.readLine();
             if (skipped == null) break;
             currentLine++;
         }
-        log.debug("Saltadas {} líneas hasta inicio de partición", currentLine);
+        log.debug("Saltadas {} líneas hasta posición de reinicio", currentLine);
     }
 }

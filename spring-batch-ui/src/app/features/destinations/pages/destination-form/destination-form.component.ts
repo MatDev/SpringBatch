@@ -37,7 +37,7 @@ export class DestinationFormComponent implements OnInit {
   private readonly destinationService = inject(DestinationService);
 
   readonly destinationTypes =
-    Object.values(DestinationType);
+    [DestinationType.POSTGRESQL, DestinationType.MONGODB];
 
   templates: Template[] = [];
 

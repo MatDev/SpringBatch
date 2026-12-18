@@ -1,0 +1,2 @@
+1001|Ana|25
+1002|Luis|TREINTA

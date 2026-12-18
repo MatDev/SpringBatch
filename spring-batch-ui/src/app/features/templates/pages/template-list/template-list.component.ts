@@ -1,6 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
 import { RouterModule } from '@angular/router';
-import { Observable } from 'rxjs';
 import { MaterialModule } from '../../../../shared/material/material.module';
 
 import {
@@ -43,19 +42,12 @@ export class TemplateListComponent implements OnInit {
 
     this.loading = true;
 
-    const templateService = this.templateService as any;
-    const loadTemplates =
-      templateService.getTemplates?.bind(templateService) ??
-      templateService.getAllTemplates?.bind(templateService) ??
-      templateService.getAll?.bind(templateService) ??
-      templateService.list?.bind(templateService);
-
-    loadTemplates().subscribe({
+    this.templateService.getAll().subscribe({
       next: (data: Template[]) => {
         this.templates = data;
         this.loading = false;
       },
-      error: (err: Error) => {
+      error: () => {
         this.errorMessage = 'Error al cargar los templates';
         this.loading = false;
       }

@@ -1,4 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 
 import { MaterialModule } from '../../../../shared/material/material.module';
@@ -8,11 +9,13 @@ import {
 import { Template } from '../../../../core/models/template.model';
 import { DestinationService } from '../../../../core/services/destination.service';
 import { TemplateService } from '../../../../core/services/template.service';
+import { TemplateFieldService } from '../../../../core/services/template-field.service';
 
 @Component({
   selector: 'app-destination-list',
   standalone: true,
   imports: [
+    FormsModule,
     RouterModule,
     MaterialModule
   ],
@@ -27,9 +30,19 @@ export class DestinationListComponent implements OnInit {
 
   private readonly destinationService = inject(DestinationService);
 
+  private readonly templateFieldService = inject(TemplateFieldService);
+
   templates: Template[] = [];
 
   destinations: Destination[] = [];
+
+  fields: import('../../../../core/models/template-field.model').TemplateField[] = [];
+
+  selectedDestination: Destination | null = null;
+
+  selectedFieldName = '';
+
+  targetColumn = '';
 
   selectedTemplateId: number | null = null;
 
@@ -115,6 +128,48 @@ export class DestinationListComponent implements OnInit {
 
   }
 
+  manageMappings(destination: Destination): void {
+    this.selectedDestination = this.selectedDestination?.id === destination.id
+      ? null
+      : destination;
+    this.selectedFieldName = '';
+    this.targetColumn = '';
+    if (this.selectedDestination && this.selectedTemplateId !== null) {
+      this.templateFieldService.getAll(this.selectedTemplateId).subscribe({
+        next: fields => this.fields = fields,
+        error: () => this.errorMessage = 'No fue posible cargar los campos de la plantilla.'
+      });
+    }
+  }
+
+  addMapping(): void {
+    if (!this.selectedDestination || this.selectedTemplateId === null
+        || !this.selectedFieldName || !this.targetColumn.trim()) {
+      this.errorMessage = 'Selecciona un campo y especifica la columna destino.';
+      return;
+    }
+    this.destinationService.addMapping(
+      this.selectedTemplateId,
+      this.selectedDestination.id,
+      { fieldName: this.selectedFieldName, targetColumn: this.targetColumn.trim() }
+    ).subscribe({
+      next: () => this.loadDestinations(this.selectedTemplateId!),
+      error: () => this.errorMessage = 'No fue posible agregar el mapping.'
+    });
+  }
+
+  removeMapping(mappingId: number): void {
+    if (!this.selectedDestination || this.selectedTemplateId === null) return;
+    this.destinationService.removeMapping(
+      this.selectedTemplateId,
+      this.selectedDestination.id,
+      mappingId
+    ).subscribe({
+      next: () => this.loadDestinations(this.selectedTemplateId!),
+      error: () => this.errorMessage = 'No fue posible eliminar el mapping.'
+    });
+  }
+
   private loadTemplates(): void {
 
     this.loading = true;
@@ -167,6 +222,11 @@ export class DestinationListComponent implements OnInit {
       .subscribe({
         next: (destinations) => {
           this.destinations = destinations;
+          if (this.selectedDestination) {
+            this.selectedDestination = destinations.find(
+              destination => destination.id === this.selectedDestination?.id
+            ) ?? null;
+          }
           this.loading = false;
         },
         error: (error) => {

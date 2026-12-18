@@ -43,7 +43,8 @@
               <mat-label>Template</mat-label>
               <select
                 matNativeControl
-                formControlName="templateId">
+                formControlName="templateId"
+                (change)="onTemplateChange($event)">
                 @for (template of templates; track template.id) {
                   <option [value]="template.id">
                     {{ template.name }}
@@ -89,15 +90,15 @@
             </mat-form-field>
 
             <mat-form-field appearance="outline">
-              <mat-label>Posición</mat-label>
+              <mat-label>Posición (base cero)</mat-label>
               <input
                 matInput
                 type="number"
                 formControlName="position"
-                min="1">
-              @if (form.controls.position.hasError('min')) {
+                min="0">
+              @if (form.controls.position.hasError('min') || form.controls.position.hasError('required')) {
                 <mat-error>
-                  La posición debe ser mayor a 0.
+                  La posición debe ser mayor o igual a 0.
                 </mat-error>
               }
             </mat-form-field>
@@ -110,8 +111,11 @@
                 formControlName="length"
                 min="1">
               <mat-hint>
-                Solo para layouts de ancho fijo.
+                Obligatorio para plantillas FIXED.
               </mat-hint>
+              @if (form.controls.length.hasError('required') || form.controls.length.hasError('min')) {
+                <mat-error>La longitud debe ser mayor que cero.</mat-error>
+              }
             </mat-form-field>
 
             <mat-form-field appearance="outline">

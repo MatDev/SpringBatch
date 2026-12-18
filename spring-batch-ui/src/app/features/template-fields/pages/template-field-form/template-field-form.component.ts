@@ -8,7 +8,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import { MaterialModule } from '../../../../shared/material/material.module';
 import { FieldType } from '../../../../core/models/template-field.model';
-import { Template } from '../../../../core/models/template.model';
+import { FileType, Template } from '../../../../core/models/template.model';
 import { TemplateService } from '../../../../core/services/template.service';
 import { TemplateFieldService } from '../../../../core/services/template-field.service';
 
@@ -44,6 +44,8 @@ export class TemplateFieldFormComponent implements OnInit {
 
   errorMessage = '';
 
+  selectedFileType: FileType | null = null;
+
   readonly form = this.fb.group({
 
     templateId: [
@@ -68,10 +70,10 @@ export class TemplateFieldFormComponent implements OnInit {
     ],
 
     position: [
-      1,
+      0,
       [
         Validators.required,
-        Validators.min(1)
+        Validators.min(0)
       ]
     ],
 
@@ -129,7 +131,7 @@ export class TemplateFieldFormComponent implements OnInit {
         {
           name: rawValue.name ?? '',
           fieldType: rawValue.fieldType ?? FieldType.STRING,
-          position: rawValue.position ?? 1,
+          position: rawValue.position ?? 0,
           length: rawValue.length ?? null,
           required: rawValue.required ?? true,
           defaultValue: rawValue.defaultValue || null,
@@ -158,6 +160,20 @@ export class TemplateFieldFormComponent implements OnInit {
         }
       });
 
+  }
+
+  onTemplateChange(event: Event): void {
+    const templateId = this.parseTemplateId((event.target as HTMLSelectElement).value);
+    const template = this.templates.find(item => item.id === templateId);
+    this.selectedFileType = template?.fileType ?? null;
+    const lengthControl = this.form.controls.length;
+    if (this.selectedFileType === FileType.FIXED) {
+      lengthControl.addValidators(Validators.required);
+    } else {
+      lengthControl.removeValidators(Validators.required);
+      lengthControl.setValue(null);
+    }
+    lengthControl.updateValueAndValidity();
   }
 
   cancel(): void {
@@ -194,6 +210,11 @@ export class TemplateFieldFormComponent implements OnInit {
           this.form.patchValue({
             templateId: selectedTemplate.id
           });
+          this.selectedFileType = selectedTemplate.fileType;
+          if (selectedTemplate.fileType === FileType.FIXED) {
+            this.form.controls.length.addValidators(Validators.required);
+            this.form.controls.length.updateValueAndValidity();
+          }
         },
         error: (error) => {
           console.error(

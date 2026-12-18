@@ -5,7 +5,8 @@ import { ApiService } from './api.service';
 
 import {
   TemplateField,
-  TemplateFieldRequest
+  TemplateFieldRequest,
+  FieldTransformationRequest
 } from '../models/template-field.model';
 
 import { API } from '../constants/api.constant';
@@ -62,6 +63,38 @@ export class TemplateFieldService {
       `${this.baseEndpoint}/${templateId}/fields/${fieldId}`
     );
 
+  }
+
+  addTransformation(
+    templateId: number,
+    fieldId: number,
+    request: FieldTransformationRequest
+  ): Observable<TemplateField> {
+    return this.api.post<TemplateField>(
+      `${this.baseEndpoint}/${templateId}/fields/${fieldId}/transformations`,
+      request
+    );
+  }
+
+  removeTransformation(
+    templateId: number,
+    fieldId: number,
+    transformationId: number
+  ): Observable<TemplateField> {
+    return this.api.delete<TemplateField>(
+      `${this.baseEndpoint}/${templateId}/fields/${fieldId}/transformations/${transformationId}`
+    );
+  }
+
+  reorderTransformations(
+    templateId: number,
+    fieldId: number,
+    orderedIds: number[]
+  ): Observable<TemplateField> {
+    return this.api.patch<TemplateField>(
+      `${this.baseEndpoint}/${templateId}/fields/${fieldId}/transformations/reorder`,
+      orderedIds
+    );
   }
 
 }

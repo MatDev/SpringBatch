@@ -1,4 +1,5 @@
 import { Component, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 
 import { MaterialModule } from '../../../../shared/material/material.module';
@@ -11,6 +12,7 @@ import { TemplateFieldService } from '../../../../core/services/template-field.s
   selector: 'app-template-field-list',
   standalone: true,
   imports: [
+    FormsModule,
     RouterModule,
     MaterialModule
   ],
@@ -34,6 +36,18 @@ export class TemplateFieldListComponent implements OnInit {
   loading = false;
 
   errorMessage = '';
+
+  selectedField: TemplateField | null = null;
+
+  readonly transformerNames = [
+    'trim', 'uppercase', 'lowercase', 'removeLeadingZeros',
+    'toInteger', 'toLong', 'parseDate', 'formatDate',
+    'replace', 'regexReplace', 'formatRut', 'base64encode'
+  ];
+
+  transformerName = 'trim';
+
+  parametersJson = '';
 
   displayedColumns: string[] = [
     'name',
@@ -100,6 +114,72 @@ export class TemplateFieldListComponent implements OnInit {
 
   }
 
+  selectFieldForTransformations(field: TemplateField): void {
+    this.selectedField = this.selectedField?.id === field.id ? null : field;
+    this.transformerName = 'trim';
+    this.parametersJson = '';
+    this.errorMessage = '';
+  }
+
+  addTransformation(): void {
+    if (this.selectedTemplateId === null || this.selectedField === null) return;
+
+    let parameters: Record<string, string> | undefined;
+    try {
+      if (this.parametersJson.trim()) {
+        const parsed: unknown = JSON.parse(this.parametersJson);
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          this.errorMessage = 'Los parámetros deben ser un objeto JSON.';
+          return;
+        }
+        parameters = Object.fromEntries(
+          Object.entries(parsed).map(([key, value]) => [key, String(value)])
+        );
+      }
+    } catch (error) {
+      this.errorMessage = error instanceof Error
+        ? error.message
+        : 'JSON de parámetros inválido.';
+      return;
+    }
+
+    this.templateFieldService.addTransformation(
+      this.selectedTemplateId,
+      this.selectedField.id,
+      { transformerName: this.transformerName, parameters }
+    ).subscribe({
+      next: () => this.loadFields(this.selectedTemplateId!),
+      error: () => this.errorMessage = 'No fue posible agregar la transformación.'
+    });
+  }
+
+  removeTransformation(fieldId: number, transformationId: number): void {
+    if (this.selectedTemplateId === null) return;
+    this.templateFieldService.removeTransformation(
+      this.selectedTemplateId, fieldId, transformationId
+    ).subscribe({
+      next: () => this.loadFields(this.selectedTemplateId!),
+      error: () => this.errorMessage = 'No fue posible eliminar la transformación.'
+    });
+  }
+
+  moveTransformation(field: TemplateField, index: number, offset: -1 | 1): void {
+    if (this.selectedTemplateId === null) return;
+    const transformations = [...(field.transformations ?? [])];
+    const targetIndex = index + offset;
+    if (targetIndex < 0 || targetIndex >= transformations.length) return;
+    [transformations[index], transformations[targetIndex]] =
+      [transformations[targetIndex], transformations[index]];
+    this.templateFieldService.reorderTransformations(
+      this.selectedTemplateId,
+      field.id,
+      transformations.map(item => item.id)
+    ).subscribe({
+      next: () => this.loadFields(this.selectedTemplateId!),
+      error: () => this.errorMessage = 'No fue posible reordenar las transformaciones.'
+    });
+  }
+
   private loadTemplates(): void {
 
     this.loading = true;
@@ -152,6 +232,11 @@ export class TemplateFieldListComponent implements OnInit {
       .subscribe({
         next: (fields) => {
           this.fields = fields;
+          if (this.selectedField) {
+            this.selectedField = fields.find(
+              field => field.id === this.selectedField?.id
+            ) ?? null;
+          }
           this.loading = false;
         },
         error: (error) => {

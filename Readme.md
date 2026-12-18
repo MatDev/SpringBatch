@@ -220,6 +220,8 @@ Las transformaciones se configuran por campo desde la plantilla. Se ejecutan en 
 | `FILE` | Archivo de salida delimitado | `targetPath` |
 | `REST` | Endpoint HTTP | `targetUrl` |
 
+**Estado del prototipo:** los writers PostgreSQL y MongoDB están disponibles. FILE, KAFKA y REST todavía no forman parte del flujo funcional y no deben seleccionarse como destinos.
+
 ---
 
 ## Tipos de archivo soportados
@@ -275,44 +277,60 @@ Configuración por defecto del core: **8 particiones, chunk de 1000 registros**.
 
 ---
 
-## Levantar el sistema
+## Levantar el prototipo
 
-### 1. Iniciar infraestructura
+### Requisitos
 
-```bash
-docker-compose up -d
-```
+- Docker Desktop con Docker Compose v2.
+- Para desarrollo fuera de Docker: Java 17+, Node.js 22+ y npm.
 
-Esto levanta:
-- PostgreSQL en `localhost:5432`
-- MongoDB en `localhost:27017`
+### Ejecutar el sistema completo
 
-### 2. Crear la base de datos
+Desde la raíz del repositorio:
 
 ```bash
-docker exec -it batch-engine-postgres psql -U postgres -c "CREATE DATABASE batch_engine;"
+docker compose up --build -d
 ```
 
-### 3. Levantar los servicios en orden
+La primera ejecución compila las tres APIs Java y Angular. Direcciones por defecto:
 
-```bash
-# Terminal 1
-cd config-api && ./mvnw spring-boot:run
+| Componente | Dirección |
+|---|---|
+| Frontend | `http://localhost:4200` |
+| Config API Swagger | `http://localhost:8081/swagger-ui.html` |
+| Job API Swagger | `http://localhost:8082/swagger-ui.html` |
+| Core Swagger | `http://localhost:8083/swagger-ui.html` |
+| PostgreSQL | `localhost:5432`, base `batch_engine` |
+| MongoDB | `localhost:27017`, base `batch_engine` |
 
-# Terminal 2 — esperar que config-api levante
-cd engine-core-job && ./mvnw spring-boot:run
+Docker Compose monta `./samples` como `/data` de solo lectura en el core. Las tablas `public.demo_pipe` y `public.demo_fixed` se crean automáticamente solo cuando PostgreSQL inicializa un volumen nuevo. Si ya existe el volumen, créalas manualmente ejecutando `docker/postgres/init/001-demo-tables.sql`.
 
-# Terminal 3 — esperar que core levante
-cd engine-core-api && ./mvnw spring-boot:run
-```
+Para apagar los servicios sin borrar datos: `docker compose down`. Para borrar también los volúmenes de datos se requiere `docker compose down -v` (destructivo).
 
-### 4. Verificar
+### Prueba rápida: archivo delimitado
 
-```bash
-curl http://localhost:8081/actuator/health
-curl http://localhost:8083/actuator/health
-curl http://localhost:8082/actuator/health
-```
+1. En la UI, crea una plantilla `DELIMITED` con separador `|` y `onError=CONTINUE`.
+2. Crea estos campos (posición base cero): `id` STRING posición 0, `name` STRING posición 1 y `age` INTEGER posición 2.
+3. Crea un destino POSTGRESQL con tabla `public.demo_pipe`; añade mappings `id→id`, `name→name`, `age→age`.
+4. En Jobs ejecuta `genericFileJob`, elige la plantilla y usa `/data/delimited-input.txt`.
+5. El archivo incluye una edad inválida intencionalmente para revisar el registro de errores.
+
+### Prueba rápida: archivo de ancho fijo
+
+1. Crea una plantilla `FIXED` con `onError=STOP`.
+2. Crea `id` STRING posición 0 largo 4; `name` STRING posición 4 largo 10; `age` INTEGER posición 14 largo 3.
+3. Crea destino PostgreSQL `public.demo_fixed` y mappings `id→id`, `name→name`, `age→age`.
+4. Ejecuta el job con `/data/fixed-input.txt`.
+
+Los datos de salida se pueden consultar en PostgreSQL o MongoDB. El estado del job y los errores se consultan desde Historial.
+
+### Ejecución local de desarrollo
+
+1. `docker compose up -d postgres mongodb`
+2. Inicia los módulos Java con sus wrappers Maven (`mvnw.cmd spring-boot:run` en Windows; `./mvnw spring-boot:run` en Linux/macOS), en orden: `config-api`, `engine-core-job`, `engine-core-api`.
+3. En `spring-batch-ui`, ejecuta `npm ci` y `npm start`.
+
+Las conexiones aceptan `DB_URL`, `DB_USER`, `DB_PASS`, `MONGO_URI` y `CORE_URL`. Los puertos Docker se pueden sobreescribir con `POSTGRES_PORT`, `MONGODB_PORT`, `CONFIG_API_PORT`, `ENGINE_API_PORT`, `ENGINE_CORE_PORT` y `UI_PORT`. `BATCH_INPUT_DIR` permite cambiar el directorio host montado como `/data`.
 
 ---
 
@@ -321,9 +339,11 @@ curl http://localhost:8082/actuator/health
 ```
 Springbatch/
 ├── docker-compose.yml
+├── samples/                    → Archivos delimitados y de ancho fijo para pruebas
 ├── config-api/               → Puerto 8081 — Administración de plantillas
 ├── engine-core-job/          → Puerto 8083 — Motor batch (core)
-└── engine-core-api/          → Puerto 8082 — Orquestador de jobs
+├── engine-core-api/          → Puerto 8082 — Orquestador de jobs
+└── spring-batch-ui/          → Puerto 4200 — Frontend Angular
 ```
 
 ---
@@ -374,3 +394,49 @@ public class MiTransformer implements FieldTransformer {
 ```
 
 El `TransformerRegistry` lo detecta automáticamente. No hay que modificar nada más.
+
+---
+
+## Estado operativo verificado — 2026-12-18
+
+El entorno Docker Desktop quedó operativo con Docker 29.9.2 y Compose v5.6.1. Se verificaron:
+
+- Los seis servicios de `docker-compose.yml` levantados.
+- PostgreSQL y MongoDB en estado `healthy`.
+- Config API en `8081`, Job API en `8082`, Core en `8083` y UI en `4200` respondiendo HTTP 200.
+- Las suites Java completas de `config-api`, `engine-core-api` y `engine-core-job` pasando con PostgreSQL/MongoDB disponibles.
+- Primera ejecución integrada DELIMITED desde Job API hacia Core y PostgreSQL.
+
+La primera ejecución real mostró un bloqueo de metadatos que ya quedó corregido: el Core inicializa las tablas `BATCH_*` de Spring Batch antes de construir el JobRepository.
+
+Aún pendiente: validar con exactitud los contadores y rangos de partición, completar escrituras MongoDB y FIXED, y ejecutar la demostración completa desde Angular.
+
+### Estado del pack DELIMITED — 2026-12-18
+
+El pack de partición y contadores quedó validado de forma integrada:
+
+- Suite completa de `engine-core-job`: 13 tests, 0 fallos/errores.
+- Ejecución Docker real: `COMPLETED`, total=2, éxito=1, error=1.
+- PostgreSQL confirmó una fila válida escrita en `public.demo_pipe`.
+- Se corrigieron rangos/reinicio fuera de límites y el conteo que incluía el paso master.
+
+Pendiente del siguiente pack: reinicio real de Spring Batch, flujo FIXED, escritura MongoDB y validación desde Angular.
+
+### Estado del pack FIXED y MongoDB — 2026-12-18
+
+También quedó verificado el flujo FIXED con dos destinos:
+
+- Plantilla FIXED id=2 creada con campos `id`, `name`, `age`.
+- Ejecución id=4: `COMPLETED`, 2 totales, 2 éxitos, 0 errores.
+- PostgreSQL recibió dos filas en `public.demo_fixed`.
+- MongoDB recibió dos documentos en la colección `fixed_demo`.
+- Suite completa de `engine-core-job`: 14 tests, 0 fallos/errores.
+
+Siguiente frente: ejecutar `onError=CONTINUE/FAIL`, probar reinicio de Spring Batch y validar los flujos desde Angular.
+
+### Estado de onError — 2026-12-18
+
+- `CONTINUE` quedó probado con una ejecución DELIMITED: registró el error y terminó `COMPLETED`.
+- `STOP` quedó probado con ejecución id=5: terminó `FAILED` por la edad `TREINTA` en la línea 2.
+- El enum real de la API es `STOP`/`CONTINUE`; `FAIL` no es un valor aceptado actualmente.
+- Se confirmó un gap: en `STOP`, el detalle se guarda en `error_message` de la ejecución, pero no como fila de `bte_core_error`.
